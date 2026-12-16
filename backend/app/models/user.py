@@ -1,11 +1,17 @@
-
 import enum
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, Enum, Integer, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.auth_token import AuthToken
+    from app.models.problem import Problem
+    from app.models.submission import Submission
+    from app.models.test_case import TestCase
 
 
 class UserRole(str, enum.Enum):
@@ -76,4 +82,21 @@ class User(Base):
         server_default=func.now(),
         onupdate=func.now(),
         nullable=False,
+    )
+
+    auth_tokens: Mapped[list["AuthToken"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    created_problems: Mapped[list["Problem"]] = relationship(
+        back_populates="author",
+        foreign_keys="Problem.created_by",
+    )
+    reviewed_test_cases: Mapped[list["TestCase"]] = relationship(
+        back_populates="reviewer",
+        foreign_keys="TestCase.reviewed_by",
+    )
+    submissions: Mapped[list["Submission"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
     )

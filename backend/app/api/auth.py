@@ -1,15 +1,20 @@
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+
 from app.api.deps import get_current_user
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    normalize_email,
+    verify_dummy_password,
+    verify_password,
+)
 from app.db.session import get_db
 from app.models import User, UserRole
-from app.schemas.auth import UserRegister, UserLogin, Token, UserResponse
-from app.core.security import (
-    hash_password,
-    verify_password,
-    create_access_token,
-)
+from app.schemas.auth import Token, UserLogin, UserRegister, UserResponse
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -21,11 +26,13 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 )
 def register_user(
     user_data: UserRegister,
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
 ):
-    existing_user = db.query(User).filter(
-        User.email == user_data.email
-    ).first()
+    normalized_email = normalize_email(user_data.email)
+
+    existing_user = (
+        db.query(User).filter(func.lower(User.email) == normalized_email).first()
+    )
 
     if existing_user:
         raise HTTPException(
@@ -34,8 +41,8 @@ def register_user(
         )
 
     new_user = User(
-        full_name=user_data.full_name,
-        email=user_data.email,
+        full_name=user_data.full_name.strip(),
+        email=normalized_email,
         hashed_password=hash_password(user_data.password),
         role=UserRole.STUDENT,
         is_active=True,
@@ -52,16 +59,20 @@ def register_user(
 @router.post("/login", response_model=Token)
 def login_user(
     user_data: UserLogin,
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
 ):
-    user = db.query(User).filter(
-        User.email == user_data.email
-    ).first()
+    normalized_email = normalize_email(user_data.email)
 
-    if not user or not verify_password(
-        user_data.password,
-        user.hashed_password,
-    ):
+    user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
+
+    if not user:
+        verify_dummy_password(user_data.password)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+        )
+
+    if not verify_password(user_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -80,9 +91,10 @@ def login_user(
         "token_type": "bearer",
     }
 
+
 @router.get("/me", response_model=UserResponse)
 def get_my_profile(
-    current_user: User = Depends(get_current_user),
+    current_user: Annotated[User, Depends(get_current_user)],
 ):
     return current_user
 

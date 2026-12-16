@@ -1,8 +1,20 @@
+from datetime import UTC, datetime, timedelta
 
+import jwt
 from pwdlib import PasswordHash
 
+from app.core.config import settings
 
+ALGORITHM = "HS256"
+ACCESS_TOKEN_TYPE = "access"
 password_hash = PasswordHash.recommended()
+# Pre-computed dummy hash used to keep login verification timing consistent when a user is not found.
+_DUMMY_PASSWORD_HASH = password_hash.hash("timing-normalization-placeholder-password")
+
+
+def normalize_email(email: str) -> str:
+    """Normalize email addresses consistently for storage and lookup."""
+    return email.strip().lower()
 
 
 def hash_password(password: str) -> str:
@@ -18,23 +30,19 @@ def verify_password(
     return password_hash.verify(plain_password, hashed_password)
 
 
-from datetime import datetime, timedelta, timezone
-
-import jwt
-
-from app.core.config import settings
-
-
-ALGORITHM = "HS256"
+def verify_dummy_password(plain_password: str) -> None:
+    """Run constant-time Argon2 verification when an account does not exist."""
+    password_hash.verify(plain_password, _DUMMY_PASSWORD_HASH)
 
 
 def create_access_token(subject: str) -> str:
-    expires_at = datetime.now(timezone.utc) + timedelta(
+    expires_at = datetime.now(UTC) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
     payload = {
         "sub": subject,
+        "type": ACCESS_TOKEN_TYPE,
         "exp": expires_at,
     }
 
@@ -46,9 +54,12 @@ def create_access_token(subject: str) -> str:
 
 
 def decode_access_token(token: str) -> dict:
-    return jwt.decode(
+    payload = jwt.decode(
         token,
         settings.SECRET_KEY,
         algorithms=[ALGORITHM],
     )
+    if payload.get("type") != ACCESS_TOKEN_TYPE:
+        raise jwt.InvalidTokenError("Invalid token type")
+    return payload
 

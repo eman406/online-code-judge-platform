@@ -1,35 +1,54 @@
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from app.schemas.user import UserRoleUpdate, UserStatusUpdate
+
 from app.api.deps import require_roles
 from app.db.session import get_db
 from app.models import User, UserRole
 from app.schemas.auth import UserResponse
+from app.schemas.user import PaginatedUsersResponse, UserRoleUpdate, UserStatusUpdate
 
 router = APIRouter(
     prefix="/users",
     tags=["User Management"],
 )
 
+AdminUser = Annotated[User, Depends(require_roles(UserRole.ADMIN))]
+DbSession = Annotated[Session, Depends(get_db)]
 
-@router.get("/", response_model=list[UserResponse])
+
+@router.get("/", response_model=PaginatedUsersResponse)
 def get_all_users(
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(
-        require_roles(UserRole.ADMIN)
-    ),
+    db: DbSession,
+    current_admin: AdminUser,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    role: Annotated[UserRole | None, Query()] = None,
+    is_active: Annotated[bool | None, Query()] = None,
 ):
-    return db.query(User).order_by(User.id).all()
+    query = db.query(User)
+    if role is not None:
+        query = query.filter(User.role == role)
+    if is_active is not None:
+        query = query.filter(User.is_active == is_active)
+
+    total = query.count()
+    items = query.order_by(User.id).offset(skip).limit(limit).all()
+
+    return PaginatedUsersResponse(
+        items=items,
+        total=total,
+        skip=skip,
+        limit=limit,
+    )
 
 
 @router.get("/{user_id}", response_model=UserResponse)
 def get_user_by_id(
     user_id: int,
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(
-        require_roles(UserRole.ADMIN)
-    ),
+    db: DbSession,
+    current_admin: AdminUser,
 ):
     user = db.query(User).filter(User.id == user_id).first()
 
@@ -41,14 +60,13 @@ def get_user_by_id(
 
     return user
 
+
 @router.put("/{user_id}/role", response_model=UserResponse)
 def update_user_role(
     user_id: int,
     role_data: UserRoleUpdate,
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(
-        require_roles(UserRole.ADMIN)
-    ),
+    db: DbSession,
+    current_admin: AdminUser,
 ):
     user = db.query(User).filter(User.id == user_id).first()
 
@@ -58,29 +76,10 @@ def update_user_role(
             detail="User not found",
         )
 
-    user.role = role_data.role
-
-    db.commit()
-    db.refresh(user)
-
-    return user
-
-
-@router.put("/{user_id}/role", response_model=UserResponse)
-def update_user_role(
-    user_id: int,
-    role_data: UserRoleUpdate,
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(
-        require_roles(UserRole.ADMIN)
-    ),
-):
-    user = db.query(User).filter(User.id == user_id).first()
-
-    if not user:
+    if user.id == current_admin.id and role_data.role != UserRole.ADMIN:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot demote your own admin account",
         )
 
     user.role = role_data.role
@@ -95,10 +94,8 @@ def update_user_role(
 def update_user_status(
     user_id: int,
     status_data: UserStatusUpdate,
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(
-        require_roles(UserRole.ADMIN)
-    ),
+    db: DbSession,
+    current_admin: AdminUser,
 ):
     user = db.query(User).filter(User.id == user_id).first()
 
@@ -121,13 +118,12 @@ def update_user_status(
 
     return user
 
+
 @router.delete("/{user_id}")
 def delete_user(
     user_id: int,
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(
-        require_roles(UserRole.ADMIN)
-    ),
+    db: DbSession,
+    current_admin: AdminUser,
 ):
     user = db.query(User).filter(User.id == user_id).first()
 
