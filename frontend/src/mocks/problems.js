@@ -1,0 +1,12 @@
+export const demoProblems = [
+  { id: 1, slug: 'pair-sum', title: 'Pair Sum', difficulty: 'easy', topic: 'Arrays', solved: true, description: 'Given an integer array and a target value, return the indices of two distinct values that add up to the target. You may assume exactly one answer exists.', constraints: '2 ≤ nums.length ≤ 10⁴\n−10⁹ ≤ nums[i] ≤ 10⁹\n−10⁹ ≤ target ≤ 10⁹', inputFormat: 'First line: n and target. Second line: n space-separated integers.', outputFormat: 'Print two zero-based indices.', samples: [{ input: '4 9\n2 7 11 15', output: '0 1' }], languages: ['python', 'javascript', 'cpp', 'java'] },
+  { id: 2, slug: 'balanced-brackets', title: 'Balanced Brackets', difficulty: 'medium', topic: 'Stacks', solved: false, description: 'Given a string containing bracket characters, determine whether every opening bracket is closed in the correct order.', constraints: '1 ≤ s.length ≤ 10⁵\nThe string contains only (), [], and {}.', inputFormat: 'A single line containing the bracket string.', outputFormat: 'Print YES if balanced, otherwise NO.', samples: [{ input: '{[()]}', output: 'YES' }], languages: ['python', 'javascript', 'cpp', 'java'] },
+  { id: 3, slug: 'shortest-path', title: 'Shortest Path in a Grid', difficulty: 'hard', topic: 'Graphs', solved: false, description: 'Find the minimum number of moves from the top-left to the bottom-right cell of a grid. Blocked cells cannot be entered.', constraints: '1 ≤ rows, columns ≤ 1000\nGrid cells are 0 (open) or 1 (blocked).', inputFormat: 'Grid dimensions followed by rows of zeroes and ones.', outputFormat: 'Print the minimum distance, or -1 if no route exists.', samples: [{ input: '3 3\n0 0 0\n1 1 0\n0 0 0', output: '4' }], languages: ['python', 'javascript', 'cpp', 'java'] },
+]
+
+export const demoStarterCode = {
+  python: 'def solve():\n    # Read input and write your solution\n    pass\n\nif __name__ == "__main__":\n    solve()\n',
+  javascript: 'function solve(input) {\n  // Read input and return your solution\n}\n\nconst fs = require("fs");\nconst input = fs.readFileSync(0, "utf8");\nprocess.stdout.write(String(solve(input)));\n',
+  cpp: '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    // Read input and write your solution\n    return 0;\n}\n',
+  java: 'import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        // Read input and write your solution\n    }\n}\n',
+}
