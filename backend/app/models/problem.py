@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -31,6 +32,11 @@ class ProblemDifficulty(str, enum.Enum):
     HARD = "hard"
 
 
+class ScoringMode(str, enum.Enum):
+    PARTIAL = "partial"
+    ALL_OR_NOTHING = "all_or_nothing"
+
+
 class Problem(Base):
     """Coding assessment problem created by teachers or admins."""
 
@@ -38,7 +44,14 @@ class Problem(Base):
     __table_args__ = (
         CheckConstraint("time_limit_ms > 0", name="ck_problems_time_limit_positive"),
         CheckConstraint("memory_limit_kb > 0", name="ck_problems_memory_limit_positive"),
+        CheckConstraint("output_limit_kb > 0", name="ck_problems_output_limit_positive"),
         CheckConstraint("max_score > 0", name="ck_problems_max_score_positive"),
+        CheckConstraint("execution_weight >= 0", name="ck_problems_exec_weight_non_neg"),
+        CheckConstraint("ai_weight >= 0", name="ck_problems_ai_weight_non_neg"),
+        CheckConstraint(
+            "(execution_weight + ai_weight) > 0",
+            name="ck_problems_total_weight_positive",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -64,6 +77,11 @@ class Problem(Base):
     constraints: Mapped[str | None] = mapped_column(Text, nullable=True)
     input_format: Mapped[str | None] = mapped_column(Text, nullable=True)
     output_format: Mapped[str | None] = mapped_column(Text, nullable=True)
+    examples: Mapped[list[dict[str, str]]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=list,
+        nullable=False,
+    )
     time_limit_ms: Mapped[int] = mapped_column(
         Integer,
         default=2000,
@@ -74,14 +92,44 @@ class Problem(Base):
         default=262144,
         nullable=False,
     )
+    output_limit_kb: Mapped[int] = mapped_column(
+        Integer,
+        default=1024,
+        nullable=False,
+    )
     max_score: Mapped[int] = mapped_column(
         Integer,
         default=100,
         nullable=False,
     )
+    scoring_mode: Mapped[ScoringMode] = mapped_column(
+        Enum(
+            ScoringMode,
+            name="problem_scoring_mode",
+            native_enum=False,
+            values_callable=lambda enum_class: [m.value for m in enum_class],
+        ),
+        default=ScoringMode.PARTIAL,
+        nullable=False,
+    )
+    execution_weight: Mapped[float] = mapped_column(
+        Float,
+        default=1.0,
+        nullable=False,
+    )
+    ai_weight: Mapped[float] = mapped_column(
+        Float,
+        default=0.0,
+        nullable=False,
+    )
+    auto_release_results: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
     supported_languages: Mapped[list[str]] = mapped_column(
         JSON().with_variant(JSONB(), "postgresql"),
-        default=lambda: ["python", "cpp", "java"],
+        default=lambda: ["python", "cpp", "java", "javascript"],
         nullable=False,
     )
     starter_code: Mapped[dict[str, str]] = mapped_column(
@@ -89,9 +137,22 @@ class Problem(Base):
         default=dict,
         nullable=False,
     )
+    # Never serialized in student-facing endpoints.
+    reference_solutions: Mapped[dict[str, str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=dict,
+        nullable=False,
+    )
     is_published: Mapped[bool] = mapped_column(
         Boolean,
         default=False,
+        nullable=False,
+        index=True,
+    )
+    is_archived: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
         nullable=False,
         index=True,
     )
@@ -124,7 +185,6 @@ class Problem(Base):
     )
     submissions: Mapped[list["Submission"]] = relationship(
         back_populates="problem",
-        cascade="all, delete-orphan",
     )
 
     def __repr__(self) -> str:

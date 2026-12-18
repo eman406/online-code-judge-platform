@@ -71,6 +71,13 @@ class User(Base):
         nullable=False,
     )
 
+    token_version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -98,5 +105,5 @@ class User(Base):
     )
     submissions: Mapped[list["Submission"]] = relationship(
         back_populates="user",
-        cascade="all, delete-orphan",
+        foreign_keys="Submission.user_id",
     )

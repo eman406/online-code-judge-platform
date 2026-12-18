@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -35,7 +37,7 @@ def verify_dummy_password(plain_password: str) -> None:
     password_hash.verify(plain_password, _DUMMY_PASSWORD_HASH)
 
 
-def create_access_token(subject: str) -> str:
+def create_access_token(subject: str, *, token_version: int = 1) -> str:
     expires_at = datetime.now(UTC) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
@@ -43,6 +45,7 @@ def create_access_token(subject: str) -> str:
     payload = {
         "sub": subject,
         "type": ACCESS_TOKEN_TYPE,
+        "tv": token_version,
         "exp": expires_at,
     }
 
@@ -62,4 +65,14 @@ def decode_access_token(token: str) -> dict:
     if payload.get("type") != ACCESS_TOKEN_TYPE:
         raise jwt.InvalidTokenError("Invalid token type")
     return payload
+
+
+def generate_secure_token() -> str:
+    """Generate a cryptographically random URL-safe token."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_token(raw_token: str) -> str:
+    """Return SHA-256 hex digest for storing verification/reset tokens safely."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 

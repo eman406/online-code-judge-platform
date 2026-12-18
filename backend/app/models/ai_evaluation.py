@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum,
@@ -49,6 +50,11 @@ class AIEvaluation(Base):
         index=True,
     )
     model_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    provider_name: Mapped[str] = mapped_column(
+        String(50),
+        default="fallback",
+        nullable=False,
+    )
     prompt_version: Mapped[str] = mapped_column(
         String(50),
         default="v1",
@@ -80,6 +86,16 @@ class AIEvaluation(Base):
     improvements: Mapped[list[str]] = mapped_column(
         JSON().with_variant(JSONB(), "postgresql"),
         default=list,
+        nullable=False,
+    )
+    suspicious_patterns: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=list,
+        nullable=False,
+    )
+    is_hardcoded_suspected: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
         nullable=False,
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

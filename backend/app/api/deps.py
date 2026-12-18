@@ -21,6 +21,7 @@ def get_current_user(
     try:
         payload = decode_access_token(token)
         user_id = int(payload.get("sub"))
+        token_version = int(payload.get("tv", 1))
     except (jwt.PyJWTError, TypeError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -30,10 +31,11 @@ def get_current_user(
 
     user = db.query(User).filter(User.id == user_id).first()
 
-    if not user or not user.is_active:
+    if not user or not user.is_active or user.token_version != token_version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user

@@ -130,7 +130,6 @@ class TestCase(Base):
     )
     submission_results: Mapped[list["SubmissionTestResult"]] = relationship(
         back_populates="test_case",
-        cascade="all, delete-orphan",
     )
 
     @property

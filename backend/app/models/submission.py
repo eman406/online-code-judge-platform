@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum,
@@ -44,6 +45,7 @@ class SubmissionVerdict(str, enum.Enum):
     WA = "WA"
     TLE = "TLE"
     MLE = "MLE"
+    OLE = "OLE"
     RE = "RE"
     CE = "CE"
     IE = "IE"
@@ -111,6 +113,35 @@ class Submission(Base):
         index=True,
     )
     score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    execution_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    ai_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    override_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    overridden_by: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    overridden_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    is_released: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+        index=True,
+    )
+    released_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    released_by: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     max_score: Mapped[float] = mapped_column(Float, default=100.0, nullable=False)
     passed_test_cases: Mapped[int] = mapped_column(
         Integer,
@@ -125,10 +156,20 @@ class Submission(Base):
     execution_time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     memory_used_kb: Mapped[int | None] = mapped_column(Integer, nullable=True)
     compile_output: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
+        index=True,
+    )
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
         index=True,
     )
     completed_at: Mapped[datetime | None] = mapped_column(
@@ -136,7 +177,16 @@ class Submission(Base):
         nullable=True,
     )
 
-    user: Mapped["User"] = relationship(back_populates="submissions")
+    user: Mapped["User"] = relationship(
+        back_populates="submissions",
+        foreign_keys=[user_id],
+    )
+    overrider: Mapped["User | None"] = relationship(
+        foreign_keys=[overridden_by],
+    )
+    releaser: Mapped["User | None"] = relationship(
+        foreign_keys=[released_by],
+    )
     problem: Mapped["Problem"] = relationship(back_populates="submissions")
     test_results: Mapped[list["SubmissionTestResult"]] = relationship(
         back_populates="submission",

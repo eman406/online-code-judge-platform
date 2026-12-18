@@ -40,11 +40,29 @@ class SubmissionTestResult(Base):
         nullable=False,
         index=True,
     )
-    test_case_id: Mapped[int] = mapped_column(
+    test_case_id: Mapped[int | None] = mapped_column(
         Integer,
-        ForeignKey("test_cases.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("test_cases.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
+    )
+    snapshot_is_hidden: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        server_default="true",
+        nullable=False,
+    )
+    snapshot_points: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+    snapshot_order_index: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
     )
     passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     verdict: Mapped[SubmissionVerdict] = mapped_column(
@@ -67,10 +85,15 @@ class SubmissionTestResult(Base):
     )
 
     submission: Mapped["Submission"] = relationship(back_populates="test_results")
-    test_case: Mapped["TestCase"] = relationship(back_populates="submission_results")
+    test_case: Mapped["TestCase | None"] = relationship(
+        back_populates="submission_results"
+    )
 
     def to_student_safe_dict(self) -> dict[str, object]:
         """Return student-safe result without exposing hidden test case outputs."""
+        is_hidden = (
+            self.test_case.is_hidden if self.test_case else self.snapshot_is_hidden
+        )
         data: dict[str, object] = {
             "id": self.id,
             "submission_id": self.submission_id,
@@ -79,9 +102,11 @@ class SubmissionTestResult(Base):
             "verdict": self.verdict.value,
             "execution_time_ms": self.execution_time_ms,
             "memory_used_kb": self.memory_used_kb,
-            "is_hidden": self.test_case.is_hidden if self.test_case else True,
+            "is_hidden": is_hidden,
         }
-        if self.test_case and self.test_case.is_visible_to_students:
+        if (self.test_case and self.test_case.is_visible_to_students) or (
+            self.test_case is None and not self.snapshot_is_hidden
+        ):
             data["actual_output"] = self.actual_output
             data["error_output"] = self.error_output
         return data

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.db.session import get_db
-from app.models import User, UserRole
+from app.models import Problem, Submission, TestCase, User, UserRole
 from app.schemas.auth import UserResponse
 from app.schemas.user import PaginatedUsersResponse, UserRoleUpdate, UserStatusUpdate
 
@@ -16,6 +16,14 @@ router = APIRouter(
 
 AdminUser = Annotated[User, Depends(require_roles(UserRole.ADMIN))]
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+def _active_admin_count(db: Session) -> int:
+    return (
+        db.query(User)
+        .filter(User.role == UserRole.ADMIN, User.is_active.is_(True))
+        .count()
+    )
 
 
 @router.get("/", response_model=PaginatedUsersResponse)
@@ -82,6 +90,17 @@ def update_user_role(
             detail="You cannot demote your own admin account",
         )
 
+    if (
+        user.role == UserRole.ADMIN
+        and user.is_active
+        and role_data.role != UserRole.ADMIN
+        and _active_admin_count(db) <= 1
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot demote the last active administrator",
+        )
+
     user.role = role_data.role
 
     db.commit()
@@ -111,6 +130,17 @@ def update_user_status(
             detail="You cannot deactivate your own account",
         )
 
+    if (
+        user.role == UserRole.ADMIN
+        and user.is_active
+        and not status_data.is_active
+        and _active_admin_count(db) <= 1
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot deactivate the last active administrator",
+        )
+
     user.is_active = status_data.is_active
 
     db.commit()
@@ -137,6 +167,26 @@ def delete_user(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You cannot delete your own account",
+        )
+
+    if user.role == UserRole.ADMIN and user.is_active and _active_admin_count(db) <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot delete the last active administrator",
+        )
+
+    has_records = (
+        db.query(Submission.id).filter(Submission.user_id == user.id).first()
+        is not None
+        or db.query(Problem.id).filter(Problem.created_by == user.id).first()
+        is not None
+        or db.query(TestCase.id).filter(TestCase.reviewed_by == user.id).first()
+        is not None
+    )
+    if has_records:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="User has historical academic records and cannot be deleted; deactivate the account instead.",
         )
 
     db.delete(user)

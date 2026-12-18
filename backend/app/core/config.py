@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     SECRET_KEY: str | None = Field(default=None, repr=False)
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    EMAIL_VERIFICATION_EXPIRE_HOURS: int = 24
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 30
+    REQUIRE_VERIFIED_EMAIL_ON_LOGIN: bool = False
+    FRONTEND_URL: str = "http://localhost:5173"
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
@@ -30,6 +34,35 @@ class Settings(BaseSettings):
             "http://127.0.0.1:3000",
         ]
     )
+
+    # Queue & Caching
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"
+    SUBMISSION_QUEUE_NAME: str = "codejudge:submissions"
+
+    # Email / Mailpit
+    EMAIL_ENABLED: bool = True
+    SMTP_HOST: str = "127.0.0.1"
+    SMTP_PORT: int = 1025
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = Field(default=None, repr=False)
+    SMTP_USE_TLS: bool = False
+    SMTP_FROM_EMAIL: str = "noreply@codejudge.example.com"
+    SMTP_FROM_NAME: str = "Online Code Judge Platform"
+
+    # Code Execution
+    EXECUTION_PROVIDER: str = "judge0"
+    JUDGE0_URL: str = "http://127.0.0.1:2358"
+    JUDGE0_API_KEY: str | None = Field(default=None, repr=False)
+    EXECUTION_HTTP_TIMEOUT_SECONDS: float = 30.0
+    MAX_SUBMISSION_CODE_BYTES: int = 65536
+
+    # Optional AI Evaluation
+    AI_ENABLED: bool = True
+    AI_PROVIDER: str = "fallback"
+    AI_API_BASE_URL: str = "https://api.openai.com/v1"
+    AI_API_KEY: str | None = Field(default=None, repr=False)
+    AI_MODEL: str = "gpt-4o-mini"
+    AI_TIMEOUT_SECONDS: float = 15.0
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",

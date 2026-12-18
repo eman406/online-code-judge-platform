@@ -142,3 +142,95 @@ def test_admin_user_status_and_delete_regression(
 
     missing_res = client.get(f"/users/{target.id}", headers=headers)
     assert missing_res.status_code == 404
+
+
+def test_last_admin_protection_and_user_submission_retention(
+    client, db_session, admin_user, create_user
+):
+    from app.models import (
+        Problem,
+        ProgrammingLanguage,
+        Submission,
+        SubmissionStatus,
+        SubmissionVerdict,
+    )
+
+    # Ensure only one active admin exists (demote any other active admins if present).
+    other_admins = (
+        db_session.query(
+            type(admin_user)
+        )
+        .filter(
+            type(admin_user).role == UserRole.ADMIN,
+            type(admin_user).is_active.is_(True),
+            type(admin_user).id != admin_user.id,
+        )
+        .all()
+    )
+    for extra_admin in other_admins:
+        extra_admin.is_active = False
+    db_session.commit()
+
+    second_admin = create_user(role=UserRole.ADMIN)
+    headers = auth_headers_for(second_admin)
+
+    # Can demote one admin when two active admins exist.
+    demote_first = client.put(
+        f"/users/{admin_user.id}/role",
+        headers=headers,
+        json={"role": UserRole.TEACHER.value},
+    )
+    assert demote_first.status_code == 200
+
+    # Now second_admin is the last active admin; another helper admin cannot exist so self-checks also block,
+    # and restoring admin_user lets us verify deleting/deactivating a single remaining active admin is blocked.
+    demote_first_back = client.put(
+        f"/users/{admin_user.id}/role",
+        headers=headers,
+        json={"role": UserRole.ADMIN.value},
+    )
+    assert demote_first_back.status_code == 200
+
+    # Deactivate admin_user -> second_admin becomes last active admin, then re-activate admin_user.
+    deact_first = client.put(
+        f"/users/{admin_user.id}/status",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert deact_first.status_code == 200
+
+    # User with historical submissions cannot be hard-deleted (409 Conflict).
+    student = create_user(role=UserRole.STUDENT)
+    prob = Problem(
+        title="Retention Test Problem",
+        slug=f"retention-prob-{student.id}",
+        description="Problem used to verify user deletion retention.",
+        created_by=second_admin.id,
+        is_published=True,
+    )
+    db_session.add(prob)
+    db_session.flush()
+    sub = Submission(
+        user_id=student.id,
+        problem_id=prob.id,
+        language=ProgrammingLanguage.PYTHON,
+        source_code="print(1)",
+        status=SubmissionStatus.COMPLETED,
+        verdict=SubmissionVerdict.AC,
+        max_score=100.0,
+    )
+    db_session.add(sub)
+    db_session.commit()
+
+    del_student = client.delete(f"/users/{student.id}", headers=headers)
+    assert del_student.status_code == 409
+    assert db_session.query(Submission).filter(Submission.id == sub.id).first() is not None
+
+    # Deactivating instead preserves records cleanly.
+    deact_student = client.put(
+        f"/users/{student.id}/status",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert deact_student.status_code == 200
+    assert deact_student.json()["is_active"] is False

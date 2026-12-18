@@ -34,10 +34,10 @@ def test_alembic_revision_chain_and_tables_exist():
     script = ScriptDirectory.from_config(alembic_cfg)
 
     heads = script.get_heads()
-    assert heads == ["595ac4346a56"]
+    assert heads == ["9b2bbca672ab"]
 
     revisions = [rev.revision for rev in script.walk_revisions()]
-    assert revisions == ["595ac4346a56", "c16cac910c4a"]
+    assert revisions == ["9b2bbca672ab", "8b8170245cd6", "595ac4346a56", "c16cac910c4a"]
 
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())

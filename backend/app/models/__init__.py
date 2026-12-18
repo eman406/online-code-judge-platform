@@ -1,6 +1,6 @@
 from app.models.ai_evaluation import AIEvaluation, AIEvaluationStatus
 from app.models.auth_token import AuthToken, AuthTokenType
-from app.models.problem import Problem, ProblemDifficulty
+from app.models.problem import Problem, ProblemDifficulty, ScoringMode
 from app.models.submission import (
     ProgrammingLanguage,
     Submission,
@@ -23,6 +23,7 @@ __all__ = [
     "Problem",
     "ProblemDifficulty",
     "ProgrammingLanguage",
+    "ScoringMode",
     "Submission",
     "SubmissionStatus",
     "SubmissionTestResult",

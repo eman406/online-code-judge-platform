@@ -2,6 +2,9 @@
 .env
 .env.*
 
+# Local backup copy; never add this file to Git
+/docker-compose.yml.backup
+
 # Keep example configuration
 !.env.example
 
@@ -27,3 +30,9 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Node.js dependencies
+node_modules/
+
+# Frontend production build
+frontend/dist/
